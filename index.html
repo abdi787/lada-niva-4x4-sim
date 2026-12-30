@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#111315" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Lada Niva 4x4 — Полигон 400×400м</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <canvas id="sim-canvas" aria-label="3D симулятор Lada Niva 4x4 на полигоне 400 на 400 метров"></canvas>
+
+  <!-- Minimal Top-Left Mode & Proving Ground Telemetry Pill -->
+  <header class="hud-top" aria-live="polite">
+    <div class="brand-tag">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span class="brand-name">ВАЗ-21214 · LADA NIVA 4x4</span>
+    </div>
+    <div id="mode-badge" class="mode-badge">ПЕШКОМ · FPP</div>
+    <div id="accel-badge" class="accel-badge" aria-label="Замер разгона 0-100 км/ч">0–100: —</div>
+  </header>
+
+  <!-- Compact Minimalist Mobile Driving Telemetry Pill (Mobile Driving Only) -->
+  <div id="mobile-hud-bar" class="mobile-hud-bar" aria-live="polite" aria-label="Телеметрия Lada Niva">
+    <div class="m-hud-row">
+      <div class="m-speed-wrap">
+        <span id="m-speed" class="m-speed">000</span>
+        <span class="m-unit">км/ч</span>
+      </div>
+      <span class="m-sep" aria-hidden="true"></span>
+      <span id="m-gear" class="m-gear">1</span>
+      <span id="m-4x4" class="m-tag">4H</span>
+      <span id="m-accel" class="m-accel"></span>
+    </div>
+    <div class="m-rpm-track" aria-hidden="true">
+      <div id="m-rpm-fill" class="m-rpm-fill"></div>
+    </div>
+  </div>
+
+  <!-- Top-Right Action Buttons (Sound, Reset, Fullscreen) -->
+  <div class="hud-top-right">
+    <button id="mute-btn" type="button" class="icon-btn" aria-label="Включить или выключить звук" aria-pressed="false" title="Звук (V)">
+      <svg class="btn-svg sound-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <svg class="btn-svg sound-off-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      </svg>
+      <span class="btn-label">ЗВУК: ВКЛ</span>
+    </button>
+    <button id="reset-btn" type="button" class="icon-btn" aria-label="Вернуть Ниву в центр" title="Сброс машины (R)">
+      <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+        <polyline points="3 3 3 8 8 8"></polyline>
+      </svg>
+      <span class="btn-label">СБРОС (R)</span>
+    </button>
+    <button id="fullscreen-btn" type="button" class="icon-btn" aria-label="Полный экран" aria-pressed="false" title="Полный экран">
+      <svg class="btn-svg fs-enter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 3 21 3 21 9"></polyline>
+        <polyline points="9 21 3 21 3 15"></polyline>
+        <line x1="21" y1="3" x2="14" y2="10"></line>
+        <line x1="3" y1="21" x2="10" y2="14"></line>
+      </svg>
+      <svg class="btn-svg fs-exit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="4 14 10 14 10 20"></polyline>
+        <polyline points="20 10 14 10 14 4"></polyline>
+        <line x1="14" y1="10" x2="21" y2="3"></line>
+        <line x1="3" y1="21" x2="10" y2="14"></line>
+      </svg>
+      <span class="btn-label">ЭКРАН</span>
+    </button>
+  </div>
+
+  <!-- Floating Cursor Tooltip for Interactive Car Parts (Desktop Free-Cursor) -->
+  <div id="cursor-tooltip" class="cursor-tooltip" aria-hidden="true"></div>
+
+  <!-- Contextual World-Aware Interaction Prompt (Desktop FPP Near Car) -->
+  <div id="interact-prompt" class="interact-prompt" role="status" aria-live="polite">
+    <div class="interact-main">
+      <kbd id="interact-key" class="keycap-lg">F</kbd>
+      <span id="interact-label">Сесть за руль Lada Niva 4x4</span>
+    </div>
+    <div id="interact-sub" class="interact-sub"></div>
+  </div>
+
+  <!-- Status Toast Notification -->
+  <div id="status-toast" class="status-toast" role="status" aria-live="polite"></div>
+
+  <!-- Authentic VAZ-21214 Analog Instrument Cluster (Desktop Driving) -->
+  <section id="niva-cluster" class="niva-cluster" aria-label="Приборная панель ВАЗ-21214">
+    <div class="cluster-lamps">
+      <span id="lamp-left" class="lamp lamp-green" title="Левый поворотник">◀</span>
+      <span id="lamp-lights" class="lamp lamp-green" title="Фары">ФАРЫ</span>
+      <span id="lamp-brake" class="lamp lamp-red" title="Ручной тормоз">(!)</span>
+      <span id="lamp-wiper" class="lamp lamp-amber" title="Стеклоочистители">ДВОРН</span>
+      <span id="lamp-engine" class="lamp lamp-red" title="Двигатель заглушен">ЗАЖ</span>
+      <span id="lamp-right" class="lamp lamp-green" title="Правый поворотник">▶</span>
+    </div>
+
+    <div class="cluster-dials">
+      <div class="dial-wrap">
+        <svg class="dial-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="47" fill="#0d0f11" stroke="#2e3338" stroke-width="2" />
+          <circle cx="50" cy="50" r="44.5" fill="none" stroke="#1c2024" stroke-width="1" />
+          <g id="speed-ticks"></g>
+          <text x="50" y="69" text-anchor="middle" fill="#8b929a" font-size="5.5" font-family='"IBM Plex Mono", monospace'>КМ/Ч</text>
+          <text x="50" y="76" text-anchor="middle" fill="#646b73" font-size="4.4" font-family='"IBM Plex Mono", monospace'>СДЕЛАНО В РФ</text>
+          <g id="speed-needle" transform="rotate(-130 50 50)">
+            <line x1="50" y1="54" x2="50" y2="12" stroke="#f59e0b" stroke-width="2.1" stroke-linecap="round" />
+            <circle cx="50" cy="50" r="4.2" fill="#23272c" stroke="#f1efea" stroke-width="1" />
+          </g>
+        </svg>
+        <div id="speed-digital" class="odometer">000</div>
+      </div>
+
+      <div class="cluster-center">
+        <div class="gear-frame">
+          <span class="gear-caption">КПП</span>
+          <span id="gear-badge" class="gear-value">1</span>
+          <span id="trans-mode" class="trans-mode">АВТО</span>
+        </div>
+        <div class="drivetrain-pills">
+          <span id="badge-4x4" class="dt-pill">4H ВЫС</span>
+          <span id="badge-lock" class="dt-pill">БЛОК</span>
+        </div>
+      </div>
+
+      <div class="dial-wrap">
+        <svg class="dial-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="47" fill="#0d0f11" stroke="#2e3338" stroke-width="2" />
+          <circle cx="50" cy="50" r="44.5" fill="none" stroke="#1c2024" stroke-width="1" />
+          <g id="rpm-ticks"></g>
+          <text x="50" y="69" text-anchor="middle" fill="#8b929a" font-size="5.2" font-family='"IBM Plex Mono", monospace'>×1000</text>
+          <text x="50" y="76" text-anchor="middle" fill="#646b73" font-size="4.4" font-family='"IBM Plex Mono", monospace'>ОБ/МИН</text>
+          <g id="rpm-needle" transform="rotate(-130 50 50)">
+            <line x1="50" y1="54" x2="50" y2="12" stroke="#f59e0b" stroke-width="2.1" stroke-linecap="round" />
+            <circle cx="50" cy="50" r="4.2" fill="#23272c" stroke="#f1efea" stroke-width="1" />
+          </g>
+        </svg>
+        <div class="odometer odometer-sub">1.7i 8V</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Large Ergonomic Mobile Multi-Touch Control Layer -->
+  <div id="touch-controls" class="touch-controls" aria-label="Сенсорное управление">
+    <!-- FPP Walking Controls -->
+    <div id="touch-fpp" class="touch-layer">
+      <div id="joy-zone" class="joy-zone" aria-label="Джойстик ходьбы и бега">
+        <div id="joy-base" class="joy-base">
+          <span class="joy-ring-dot joy-n" aria-hidden="true"></span>
+          <span class="joy-ring-dot joy-s" aria-hidden="true"></span>
+          <span class="joy-ring-dot joy-e" aria-hidden="true"></span>
+          <span class="joy-ring-dot joy-w" aria-hidden="true"></span>
+          <div id="joy-knob" class="joy-knob"></div>
+        </div>
+      </div>
+
+      <div class="touch-fpp-right">
+        <button id="touch-secondary-btn" type="button" class="touch-action-pill touch-secondary-pill" aria-label="Открыть капот или багажник">
+          <span id="touch-secondary-label">КАПОТ</span>
+        </button>
+        <button id="touch-enter-btn" type="button" class="touch-enter-btn" aria-label="Сесть в Lada Niva">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="2.2"></circle>
+            <line x1="12" y1="14.2" x2="12" y2="21"></line>
+            <line x1="3.4" y1="9.5" x2="10" y2="11.2"></line>
+            <line x1="20.6" y1="9.5" x2="14" y2="11.2"></line>
+          </svg>
+          <span>СЕСТЬ</span>
+        </button>
+        <button id="touch-jump-btn" type="button" class="touch-round-btn" aria-label="Прыжок">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="18 15 12 9 6 15"></polyline>
+            <line x1="12" y1="9" x2="12" y2="20"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Driving Controls (TPP & Cabin) -->
+    <div id="touch-drive" class="touch-layer">
+      <!-- Minimalist Compact Top-Left Utility Strip (Driving) -->
+      <div id="touch-drive-actions" class="touch-drive-actions">
+        <button id="btn-touch-exit" type="button" class="touch-chip" aria-label="Выйти из машины" title="Выйти">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+        </button>
+        <button id="btn-touch-cam" type="button" class="touch-chip" aria-label="Сменить камеру" title="Камера">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </button>
+        <button id="btn-touch-lights" type="button" class="touch-chip" aria-label="Фары" aria-pressed="false" title="Фары">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 7a5 5 0 0 0 0 10h2V7H9z"></path>
+            <line x1="15" y1="8" x2="21" y2="6"></line>
+            <line x1="15" y1="12" x2="21" y2="12"></line>
+            <line x1="15" y1="16" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <button id="btn-touch-4x4" type="button" class="touch-chip touch-chip-text" aria-label="Раздатка 4H или 4L" aria-pressed="false" title="Раздатка 4H/4L">
+          4H
+        </button>
+        <button id="btn-touch-horn" type="button" class="touch-chip" aria-label="Сигнал" title="Сигнал">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 11v2a2 2 0 0 0 2 2h3l7 4V5l-7 4H5a2 2 0 0 0-2 2z"></path>
+            <path d="M19 9a4 4 0 0 1 0 6"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Bottom-Left: LARGE Steering Pad (Supports Seamless Thumb-Slide!) -->
+      <div id="steer-pad" class="steer-pad" aria-label="Рулевое управление">
+        <button id="btn-steer-left" type="button" class="touch-steer-btn" aria-label="Повернуть влево">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+        <button id="btn-steer-right" type="button" class="touch-steer-btn" aria-label="Повернуть вправо">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Bottom-Right: LARGE Vertical Pedals + Handbrake -->
+      <div id="pedal-pad" class="pedal-pad" aria-label="Педали газа, тормоза и ручник">
+        <div class="pedal-left-col">
+          <button id="btn-handbrake" type="button" class="touch-hb-btn" aria-label="Ручной тормоз">
+            <span class="hb-icon" aria-hidden="true">(!)</span>
+            <span class="pedal-caption">РУЧН</span>
+          </button>
+          <button id="btn-brake" type="button" class="touch-pedal touch-pedal-brake" aria-label="Тормоз и задний ход">
+            <span class="pedal-grip" aria-hidden="true"></span>
+            <span class="pedal-title">ТОРМ</span>
+          </button>
+        </div>
+        <button id="btn-gas" type="button" class="touch-pedal touch-pedal-gas" aria-label="Газ">
+          <svg class="gas-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+          <span class="pedal-grip" aria-hidden="true"></span>
+          <span class="pedal-title">ГАЗ</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Bottom Controls Legend (Desktop Only) -->
+  <footer id="controls-bar" class="controls-bar" aria-label="Подсказки управления"></footer>
+
+  <!-- Start / Pause Overlay (Live 3D Arena Visible Behind) -->
+  <div id="start-overlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+    <div class="overlay-card">
+      <div class="overlay-eyebrow">ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН · 400×400 М · СТЕНЫ 3 М</div>
+      <h1 id="overlay-title" class="overlay-title">LADA NIVA 4x4</h1>
+      <p id="overlay-subtitle" class="overlay-subtitle">
+        Пеший режим от первого лица (FPP) и реалистичное вождение ВАЗ-21214 (TPP) с физикой Rapier3D 4×4, мягкой подвеской, раздаткой 4H/4L и процедурным звуком мотора 1.7L.
+      </p>
+
+      <!-- Desktop Instructions -->
+      <div class="overlay-grid overlay-grid-desktop">
+        <div class="overlay-col">
+          <h2>Пешком (FPP)</h2>
+          <ul>
+            <li><kbd>WASD</kbd> Ходьба · <kbd>Shift</kbd> Бег · <kbd>Space</kbd> Прыжок</li>
+            <li><kbd>Зажать мышь</kbd> Поворот камеры (курсор свободен!)</li>
+            <li><kbd>Клик по кузову</kbd> Открыть/закрыть двери, капот, багажник, лючок</li>
+            <li><kbd>F</kbd> Сесть в Lada Niva (переход в TPP)</li>
+          </ul>
+        </div>
+        <div class="overlay-col">
+          <h2>За рулём (TPP)</h2>
+          <ul>
+            <li><kbd>W / S</kbd> Газ / Тормоз / Задний ход · <kbd>A / D</kbd> Руль</li>
+            <li><kbd>Space</kbd> Ручник (занос) · <kbd>F</kbd> Выйти из машины</li>
+            <li><kbd>T</kbd> Раздатка 4H/4L · <kbd>B</kbd> Блокировка дифф. · <kbd>M</kbd> МКПП</li>
+            <li><kbd>C</kbd> Камера · <kbd>L</kbd> Фары · <kbd>Z/X</kbd> Поворотники · <kbd>K</kbd> Дворники · <kbd>H</kbd> Сигнал</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Compact Mobile Touch Instructions -->
+      <div class="overlay-mobile-hints">
+        <span><strong>Слева:</strong> джойстик / руль</span>
+        <span><strong>Справа:</strong> педали ГАЗ / ТОРМ / ручник</span>
+        <span><strong>Экран:</strong> свайп — камера · тап по Ниве — двери/капот</span>
+      </div>
+
+      <div class="overlay-actions">
+        <button id="start-btn" type="button" class="primary-btn">
+          НАЧАТЬ ПОЛИГОН
+        </button>
+        <span id="load-status" class="load-status">Загрузка физики Rapier3D и модели Нивы...</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
