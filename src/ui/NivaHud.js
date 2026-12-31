@@ -1,12 +1,15 @@
+import { VEHICLE_LIST, VEHICLE_SPECS } from '../vehicle/vehicleSpecs.js';
+
 /**
- * Authentic VAZ-21214 Analog Dashboard Instrument Cluster & Clean Minimalist Mobile HUD Controller
- * - Desktop: Dual SVG analog Speedometer (0..160 km/h) & Tachometer (0..7 ×1000 RPM) + warning lamps
- * - Mobile: Ultra-clean minimalist compact top telemetry bar (Speed · Gear · 4H/4L + thin RPM bar)
- *           + dynamic touch layer visibility (FPP thumbstick/enter vs Driving pedals/steering)
+ * Multi-Vehicle Dashboard Instrument Cluster, Garage Selector & Minimalist Mobile HUD Controller
+ * - Dynamically rebuilds speedometer/tachometer scales (160/7k for Niva, 220/8k for VAZ-2108 Rally)
+ * - Clean compact top telemetry pill + large multi-touch controls on mobile
+ * - Sleek Garage Car Selector modal + quick-switch pills inside Start/Pause screen
  */
 export class NivaHud {
   constructor() {
     this.el = {
+      brandName: document.getElementById('brand-name'),
       overlay: document.getElementById('start-overlay'),
       startBtn: document.getElementById('start-btn'),
       overlaySubtitle: document.getElementById('overlay-subtitle'),
@@ -22,6 +25,7 @@ export class NivaHud {
       speedNeedle: document.getElementById('speed-needle'),
       rpmNeedle: document.getElementById('rpm-needle'),
       speedDigital: document.getElementById('speed-digital'),
+      engineSub: document.getElementById('engine-sub'),
       gearBadge: document.getElementById('gear-badge'),
       modeTrans: document.getElementById('trans-mode'),
       badge4x4: document.getElementById('badge-4x4'),
@@ -33,6 +37,13 @@ export class NivaHud {
       lampWiper: document.getElementById('lamp-wiper'),
       lampEngine: document.getElementById('lamp-engine'),
       toast: document.getElementById('status-toast'),
+
+      // Garage Selector & Start Quick Picker
+      garageBtn: document.getElementById('garage-btn'),
+      garageModal: document.getElementById('garage-modal'),
+      garageCloseBtn: document.getElementById('garage-close-btn'),
+      garageGrid: document.getElementById('garage-grid'),
+      startCarPicker: document.getElementById('start-car-picker'),
 
       // Mobile compact telemetry & touch controls
       mobileHudBar: document.getElementById('mobile-hud-bar'),
@@ -55,17 +66,109 @@ export class NivaHud {
     this.displayRpm = 0;
     this.toastTimer = 0;
     this._lastInCarState = null;
+    this._lastSpecId = null;
+    this.maxSpeedDial = 160;
+    this.maxRpmDial = 7000;
+    this.redlineRpm = 5200;
+    this.garageOpen = false;
+    this.onSelectVehicle = null;
 
-    this._buildDialTicks();
+    this._buildDialTicks(160, 7, 5.5);
+    this._renderCarSelectors('niva');
+    this._wireGarageEvents();
   }
 
-  /** Generate authentic Soviet VAZ-21214 analog tick marks & numerals inside both SVG dials */
-  _buildDialTicks() {
-    const ns = 'http://www.w3.org/2000/svg';
+  _wireGarageEvents() {
+    if (this.el.garageBtn) {
+      this.el.garageBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.setGarageOpen(!this.garageOpen);
+      });
+    }
+    if (this.el.garageCloseBtn) {
+      this.el.garageCloseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.setGarageOpen(false);
+      });
+    }
+    if (this.el.garageModal) {
+      this.el.garageModal.addEventListener('click', (e) => {
+        if (e.target === this.el.garageModal) this.setGarageOpen(false);
+      });
+    }
+  }
 
+  setGarageOpen(open) {
+    this.garageOpen = Boolean(open);
+    if (this.el.garageModal) {
+      this.el.garageModal.hidden = !this.garageOpen;
+    }
+    if (this.el.garageBtn) {
+      this.el.garageBtn.setAttribute('aria-expanded', String(this.garageOpen));
+    }
+  }
+
+  _renderCarSelectors(activeId) {
+    if (this.el.garageGrid) {
+      this.el.garageGrid.innerHTML = VEHICLE_LIST.map((id) => {
+        const sp = VEHICLE_SPECS[id];
+        const sel = id === activeId;
+        return `
+          <button type="button" class="car-card ${sel ? 'is-selected' : ''}" data-car-id="${id}" aria-pressed="${sel}">
+            <div class="car-card-top">
+              <span class="car-card-name">${sp.name}</span>
+              <span class="car-card-badge">${sel ? 'ВЫБРАНО' : sp.drivetrainLabel}</span>
+            </div>
+            <div class="car-card-desc">${sp.tagline}</div>
+            <div class="car-card-stats">
+              <div class="car-stat"><span class="car-stat-k">Мотор</span><span class="car-stat-v">${sp.engineLabel}</span></div>
+              <div class="car-stat"><span class="car-stat-k">Мощность</span><span class="car-stat-v">${sp.statsPreview.power}</span></div>
+              <div class="car-stat"><span class="car-stat-k">0–100</span><span class="car-stat-v">${sp.statsPreview.accel}</span></div>
+              <div class="car-stat"><span class="car-stat-k">Макс.</span><span class="car-stat-v">${sp.statsPreview.topSpeed}</span></div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      this.el.garageGrid.querySelectorAll('[data-car-id]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.carId;
+          this.setGarageOpen(false);
+          this.onSelectVehicle?.(id);
+        });
+      });
+    }
+
+    if (this.el.startCarPicker) {
+      this.el.startCarPicker.innerHTML = VEHICLE_LIST.map((id) => {
+        const sp = VEHICLE_SPECS[id];
+        const sel = id === activeId;
+        return `
+          <button type="button" class="start-car-pill ${sel ? 'is-selected' : ''}" data-start-car="${id}" role="radio" aria-checked="${sel}">
+            <span class="scp-name">${sp.name}</span>
+            <span class="scp-meta">${sp.statsPreview.power} · ${sp.drivetrainLabel}</span>
+          </button>
+        `;
+      }).join('');
+
+      this.el.startCarPicker.querySelectorAll('[data-start-car]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.startCar;
+          this.onSelectVehicle?.(id);
+        });
+      });
+    }
+  }
+
+  /** Rebuild analog speedometer & tachometer tick marks whenever switching car */
+  _buildDialTicks(maxSpeed = 160, maxRpmK = 7, redStartK = 5.5) {
+    const ns = 'http://www.w3.org/2000/svg';
     const buildTicks = (groupId, minVal, maxVal, majorStep, minorStep, redStart = null) => {
       const g = document.getElementById(groupId);
       if (!g) return;
+      g.innerHTML = '';
       for (let v = minVal; v <= maxVal + 0.001; v += minorStep) {
         const frac = (v - minVal) / (maxVal - minVal);
         const deg = -130 + frac * 260;
@@ -91,7 +194,7 @@ export class NivaHud {
           txt.setAttribute('x', (50 + Math.cos(rad) * rTxt).toFixed(2));
           txt.setAttribute('y', (50 + Math.sin(rad) * rTxt + 2.4).toFixed(2));
           txt.setAttribute('text-anchor', 'middle');
-          txt.setAttribute('font-size', maxVal > 20 ? '6.4' : '7.4');
+          txt.setAttribute('font-size', maxVal > 20 ? '6.0' : '7.4');
           txt.setAttribute('font-family', '"IBM Plex Mono", monospace');
           txt.setAttribute('font-weight', '600');
           txt.setAttribute('fill', isRed ? '#ef4444' : '#e6e4de');
@@ -101,8 +204,26 @@ export class NivaHud {
       }
     };
 
-    buildTicks('speed-ticks', 0, 160, 20, 10, null);
-    buildTicks('rpm-ticks', 0, 7, 1, 0.5, 5.5);
+    const spdStep = maxSpeed >= 200 ? 40 : 20;
+    const spdMinor = maxSpeed >= 200 ? 20 : 10;
+    buildTicks('speed-ticks', 0, maxSpeed, spdStep, spdMinor, null);
+    buildTicks('rpm-ticks', 0, maxRpmK, 1, 0.5, redStartK);
+  }
+
+  syncVehicleSpec(spec) {
+    if (!spec || this._lastSpecId === spec.id) return;
+    this._lastSpecId = spec.id;
+    this.maxSpeedDial = spec.maxSpeedDial;
+    this.maxRpmDial = spec.maxRpmDial;
+    this.redlineRpm = spec.redlineRpm;
+    this.displaySpeed = 0;
+    this.displayRpm = 0;
+
+    if (this.el.brandName) this.el.brandName.textContent = spec.badge;
+    if (this.el.engineSub) this.el.engineSub.textContent = spec.engineLabel;
+    this._buildDialTicks(spec.maxSpeedDial, spec.maxRpmDial / 1000, spec.redlineRpm / 1000);
+    this._renderCarSelectors(spec.id);
+    this._lastInCarState = null; // Force bottom legend refresh for 4WD vs FWD hints
   }
 
   setPaused(paused, hasStarted) {
@@ -112,7 +233,7 @@ export class NivaHud {
     }
     if (hasStarted && paused) {
       this.el.startBtn.textContent = 'ПРОДОЛЖИТЬ';
-      this.el.overlaySubtitle.textContent = 'Пауза · Нажми ПРОДОЛЖИТЬ, чтобы вернуться на полигон';
+      this.el.overlaySubtitle.textContent = 'Пауза · Можно сменить машину или вернуться на полигон';
     }
   }
 
@@ -143,14 +264,18 @@ export class NivaHud {
       }
     }
 
+    const sp = vehicle?.spec;
+    if (sp && sp.id !== this._lastSpecId) {
+      this.syncVehicleSpec(sp);
+    }
+
     document.documentElement.classList.toggle('is-driving', inCar);
     this.el.modeBadge.textContent = modeLabel;
     this.el.cluster.classList.toggle('is-visible', inCar);
     this.el.controlsBar.classList.toggle('is-driving', inCar);
 
-    // Toggle Mobile Touch Layers & Compact Driving Telemetry Pill
     if (this.el.touchControls) {
-      this.el.touchControls.classList.toggle('is-visible', started && !paused);
+      this.el.touchControls.classList.toggle('is-visible', started && !paused && !this.garageOpen);
       this.el.touchFpp.classList.toggle('is-active', !inCar);
       this.el.touchDrive.classList.toggle('is-active', inCar);
     }
@@ -158,21 +283,21 @@ export class NivaHud {
       this.el.mobileHudBar.classList.toggle('is-visible', inCar && started && !paused);
     }
 
-    // Only rebuild desktop controls bar HTML when driving mode actually changes
     if (this._lastInCarState !== inCar) {
       this._lastInCarState = inCar;
       if (inCar) {
+        const awdHints = sp?.hasTransferCase
+          ? '<span><kbd>T</kbd> 4H/4L</span><span><kbd>B</kbd> Блок. дифф</span>'
+          : '<span><kbd>FWD</kbd> Ралли</span>';
         this.el.controlsBar.innerHTML =
           '<span><kbd>W/S</kbd> Газ/Тормоз</span>' +
           '<span><kbd>A/D</kbd> Руль</span>' +
           '<span><kbd>Space</kbd> Ручник</span>' +
           '<span><kbd>F</kbd> Выйти</span>' +
           '<span><kbd>C</kbd> Камера</span>' +
-          '<span><kbd>T</kbd> 4H/4L</span>' +
-          '<span><kbd>B</kbd> Блок. дифф</span>' +
+          awdHints +
           '<span><kbd>L</kbd> Фары</span>' +
           '<span><kbd>Z/X</kbd> Поворотники</span>' +
-          '<span><kbd>K</kbd> Дворники</span>' +
           '<span><kbd>H</kbd> Сигнал</span>' +
           '<span><kbd>Мышь</kbd> Обзор/Клик</span>';
       } else {
@@ -181,13 +306,12 @@ export class NivaHud {
           '<span><kbd>Shift</kbd> Бег</span>' +
           '<span><kbd>Space</kbd> Прыжок</span>' +
           '<span><kbd>Зажать мышь</kbd> Камера</span>' +
-          '<span><kbd>Клик по Ниве</kbd> Двери/Капот/Багажник</span>' +
-          '<span><kbd>F</kbd> Сесть в Ниву</span>' +
-          '<span><kbd>Esc</kbd> Пауза</span>';
+          '<span><kbd>Клик по кузову</kbd> Двери/Капот/Багажник</span>' +
+          `<span><kbd>F</kbd> Сесть в ${sp?.shortName || 'машину'}</span>` +
+          '<span><kbd>АВТО</kbd> Выбор машины</span>';
       }
     }
 
-    // FPP Contextual Interaction Prompt (Desktop Pill + Mobile Prominent Enter Button)
     if (!inCar && interaction) {
       this.el.interactKey.textContent = interaction.key;
       this.el.interactLabel.textContent = interaction.label;
@@ -199,7 +323,6 @@ export class NivaHud {
       }
       this.el.interactPrompt.classList.add('is-visible');
 
-      // Mobile Enter / Hood / Tailgate Buttons
       if (this.el.touchEnterBtn) {
         const canEnter = interaction.type === 'ENTER' || Boolean(interaction.secondary);
         this.el.touchEnterBtn.classList.toggle('is-visible', canEnter);
@@ -223,10 +346,9 @@ export class NivaHud {
       this.el.accelBadge.classList.remove('is-visible');
     }
 
-    // Driving Telemetry (Desktop Analog Cluster + Compact Mobile Telemetry Bar)
     if (inCar && vehicle) {
-      const targetSpd = Math.min(160, Math.abs(vehicle.speedKmh));
-      const targetRpm = Math.min(7000, vehicle.rpm);
+      const targetSpd = Math.min(this.maxSpeedDial, Math.abs(vehicle.speedKmh));
+      const targetRpm = Math.min(this.maxRpmDial, vehicle.rpm);
       this.displaySpeed += (targetSpd - this.displaySpeed) * Math.min(1, dt * 12);
       this.displayRpm += (targetRpm - this.displayRpm) * Math.min(1, dt * 14);
 
@@ -235,9 +357,8 @@ export class NivaHud {
       const gMap = { '-1': 'R', '0': 'N', '1': '1', '2': '2', '3': '3', '4': '4', '5': '5' };
       const gearChar = vehicle.isShifting ? '•' : (gMap[String(vehicle.gear)] || '1');
 
-      // Desktop Analog Needles & Digital Readouts
-      const spdDeg = -130 + (this.displaySpeed / 160) * 260;
-      const rpmDeg = -130 + (this.displayRpm / 7000) * 260;
+      const spdDeg = -130 + (this.displaySpeed / this.maxSpeedDial) * 260;
+      const rpmDeg = -130 + (this.displayRpm / this.maxRpmDial) * 260;
       this.el.speedNeedle.setAttribute('transform', `rotate(${spdDeg.toFixed(1)} 50 50)`);
       this.el.rpmNeedle.setAttribute('transform', `rotate(${rpmDeg.toFixed(1)} 50 50)`);
       this.el.speedDigital.textContent = spdPad;
@@ -246,16 +367,17 @@ export class NivaHud {
         ? vehicle.lastShiftLabel
         : (vehicle.manualMode ? 'МКПП (Q/E)' : 'АВТО 5СТ');
 
-      // Mobile Minimalist Top Telemetry Bar
+      const dtShort = sp?.hasTransferCase ? (vehicle.lowRange ? '4L' : '4H') : 'FWD';
+
       if (this.el.mSpeed) {
         this.el.mSpeed.textContent = spdPad;
         this.el.mGear.textContent = gearChar;
-        this.el.m4x4.textContent = vehicle.lowRange ? '4L' : '4H';
-        this.el.m4x4.classList.toggle('is-low', vehicle.lowRange);
+        this.el.m4x4.textContent = dtShort;
+        this.el.m4x4.classList.toggle('is-low', Boolean(sp?.hasTransferCase && vehicle.lowRange));
 
-        const rpmPct = Math.min(100, (this.displayRpm / 6000) * 100);
+        const rpmPct = Math.min(100, (this.displayRpm / (this.maxRpmDial * 0.92)) * 100);
         this.el.mRpmFill.style.width = `${rpmPct.toFixed(1)}%`;
-        this.el.mRpmFill.classList.toggle('is-redline', this.displayRpm >= 5200);
+        this.el.mRpmFill.classList.toggle('is-redline', this.displayRpm >= this.redlineRpm);
 
         if (vehicle.time0to100 !== null) {
           this.el.mAccel.textContent = `${vehicle.time0to100.toFixed(1)}с`;
@@ -268,18 +390,17 @@ export class NivaHud {
         }
       }
 
-      // Mobile utility chip states
       if (this.el.btnTouchLights) {
         this.el.btnTouchLights.classList.toggle('is-on', vehicle.headlightsOn);
         this.el.btnTouchLights.setAttribute('aria-pressed', String(vehicle.headlightsOn));
       }
       if (this.el.btnTouch4x4) {
-        this.el.btnTouch4x4.textContent = vehicle.lowRange ? '4L' : '4H';
-        this.el.btnTouch4x4.classList.toggle('is-low', vehicle.lowRange);
-        this.el.btnTouch4x4.setAttribute('aria-pressed', String(vehicle.lowRange));
+        this.el.btnTouch4x4.textContent = dtShort;
+        this.el.btnTouch4x4.classList.toggle('is-low', Boolean(sp?.hasTransferCase && vehicle.lowRange));
+        this.el.btnTouch4x4.classList.toggle('is-disabled', !sp?.hasTransferCase);
+        this.el.btnTouch4x4.setAttribute('aria-pressed', String(Boolean(sp?.hasTransferCase && vehicle.lowRange)));
       }
 
-      // Desktop Live 0–100 km/h stopwatch pill
       const ab = this.el.accelBadge;
       if (ab) {
         ab.classList.add('is-visible');
@@ -297,9 +418,15 @@ export class NivaHud {
         }
       }
 
-      this.el.badge4x4.textContent = vehicle.lowRange ? '4L ПОНИЖ' : '4H ВЫС';
-      this.el.badge4x4.classList.toggle('is-active', vehicle.lowRange);
-      this.el.badgeLock.classList.toggle('is-active', vehicle.diffLock);
+      if (sp?.hasTransferCase) {
+        this.el.badge4x4.textContent = vehicle.lowRange ? '4L ПОНИЖ' : '4H ВЫС';
+        this.el.badge4x4.classList.toggle('is-active', vehicle.lowRange);
+      } else {
+        this.el.badge4x4.textContent = 'FWD RALLY';
+        this.el.badge4x4.classList.add('is-active');
+      }
+      this.el.badgeLock.classList.toggle('is-hidden', !sp?.hasDiffLock);
+      this.el.badgeLock.classList.toggle('is-active', Boolean(sp?.hasDiffLock && vehicle.diffLock));
 
       this.el.lampLights.classList.toggle('is-on', vehicle.headlightsOn);
       this.el.lampBrake.classList.toggle('is-on', vehicle.handbrake);

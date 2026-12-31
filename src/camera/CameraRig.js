@@ -100,9 +100,14 @@ export class CameraRig {
     const carQuat = vehicle.getRenderedQuaternion();
     const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(carQuat);
 
+    const camCfg = vehicle.spec?.camera || {
+      chaseDist: 5.10, farDist: 6.85, chaseHeight: 1.98, farHeight: 2.55, lookY: 1.02, cabinEye: [0.34, 1.29, -0.24],
+    };
+
     if (this.tppPreset === 2) {
-      // Authentic Driver Cabin FPP seated cleanly behind steering wheel, hood & wipers!
-      const seatOffset = new THREE.Vector3(0.34, 1.29, -0.24).applyQuaternion(carQuat);
+      // Authentic Driver Cabin FPP seated cleanly behind steering wheel & windshield!
+      const [ex, ey, ez] = camCfg.cabinEye;
+      const seatOffset = new THREE.Vector3(ex, ey, ez).applyQuaternion(carQuat);
       const pos = carPos.clone().add(seatOffset);
       const lookDir = new THREE.Vector3(0, -0.10, 1)
         .applyAxisAngle(new THREE.Vector3(1, 0, 0), -this.orbitPitch)
@@ -134,8 +139,8 @@ export class CameraRig {
     const rawSpeed = Math.abs(vehicle.speedMs);
     this.smoothSpeed += (rawSpeed - this.smoothSpeed) * (1 - Math.exp(-5.0 * dt));
 
-    const baseDist = (this.tppPreset === 0 ? 5.10 : 6.85) + Math.min(0.65, this.smoothSpeed * 0.032);
-    const baseHeight = this.tppPreset === 0 ? 1.98 : 2.55;
+    const baseDist = (this.tppPreset === 0 ? camCfg.chaseDist : camCfg.farDist) + Math.min(0.65, this.smoothSpeed * 0.032);
+    const baseHeight = this.tppPreset === 0 ? camCfg.chaseHeight : camCfg.farHeight;
 
     const camYaw = this.smoothCarYaw + this.orbitYaw;
     const cosP = Math.cos(this.orbitPitch);
@@ -147,7 +152,7 @@ export class CameraRig {
 
     const pos = new THREE.Vector3(carPos.x + offsetX, carPos.y + offsetY, carPos.z + offsetZ);
 
-    // Clamp TPP camera strictly INSIDE the 50m x 50m x 3m wall envelope
+    // Clamp TPP camera strictly INSIDE the perimeter wall envelope
     const wallMargin = ARENA_HALF - 0.45;
     if (Math.abs(pos.x) > wallMargin || Math.abs(pos.z) > wallMargin) {
       const dir = pos.clone().sub(carPos);
@@ -168,7 +173,7 @@ export class CameraRig {
     const lookAhead = Math.min(2.2, this.smoothSpeed * 0.11);
     const look = new THREE.Vector3(
       carPos.x + Math.sin(this.smoothCarYaw) * (0.65 + lookAhead),
-      carPos.y + 1.02,
+      carPos.y + camCfg.lookY,
       carPos.z + Math.cos(this.smoothCarYaw) * (0.65 + lookAhead)
     );
 

@@ -19,7 +19,7 @@
   <header class="hud-top" aria-live="polite">
     <div class="brand-tag">
       <span class="brand-dot" aria-hidden="true"></span>
-      <span class="brand-name">ВАЗ-21214 · LADA NIVA 4x4</span>
+      <span id="brand-name" class="brand-name">ВАЗ-21214 · LADA NIVA 4x4</span>
     </div>
     <div id="mode-badge" class="mode-badge">ПЕШКОМ · FPP</div>
     <div id="accel-badge" class="accel-badge" aria-label="Замер разгона 0-100 км/ч">0–100: —</div>
@@ -42,8 +42,17 @@
     </div>
   </div>
 
-  <!-- Top-Right Action Buttons (Sound, Reset, Fullscreen) -->
+  <!-- Top-Right Action Buttons (Garage, Sound, Reset, Fullscreen) -->
   <div class="hud-top-right">
+    <button id="garage-btn" type="button" class="icon-btn icon-btn-accent" aria-label="Выбор машины" aria-expanded="false" aria-controls="garage-modal" title="Выбор машины (G / Гараж)">
+      <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 17h14v-5l-2-5H7l-2 5v5z"></path>
+        <circle cx="7.5" cy="17" r="1.5"></circle>
+        <circle cx="16.5" cy="17" r="1.5"></circle>
+        <path d="M5 12h14"></path>
+      </svg>
+      <span class="btn-label">АВТО</span>
+    </button>
     <button id="mute-btn" type="button" class="icon-btn" aria-label="Включить или выключить звук" aria-pressed="false" title="Звук (V)">
       <svg class="btn-svg sound-on-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -147,7 +156,7 @@
             <circle cx="50" cy="50" r="4.2" fill="#23272c" stroke="#f1efea" stroke-width="1" />
           </g>
         </svg>
-        <div class="odometer odometer-sub">1.7i 8V</div>
+        <div id="engine-sub" class="odometer odometer-sub">1.7i 8V</div>
       </div>
     </div>
   </section>
@@ -265,14 +274,32 @@
   <!-- Compact Bottom Controls Legend (Desktop Only) -->
   <footer id="controls-bar" class="controls-bar" aria-label="Подсказки управления"></footer>
 
+  <!-- Garage / Car Selector Modal (Desktop & Mobile) -->
+  <div id="garage-modal" class="garage-modal" role="dialog" aria-modal="true" aria-labelledby="garage-title" hidden>
+    <div class="garage-card">
+      <div class="garage-header">
+        <div>
+          <div class="overlay-eyebrow">ГАРАЖ ПОЛИГОНА</div>
+          <h2 id="garage-title" class="garage-title">ВЫБОР МАШИНЫ</h2>
+        </div>
+        <button id="garage-close-btn" type="button" class="icon-btn garage-close-btn" aria-label="Закрыть выбор машины">✕</button>
+      </div>
+      <div id="garage-grid" class="garage-grid"></div>
+      <div class="garage-credit">Модель VAZ-2108 Rally: <strong>matthew0451</strong> · CC Attribution-NonCommercial</div>
+    </div>
+  </div>
+
   <!-- Start / Pause Overlay (Live 3D Arena Visible Behind) -->
   <div id="start-overlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
     <div class="overlay-card">
       <div class="overlay-eyebrow">ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН · 400×400 М · СТЕНЫ 3 М</div>
-      <h1 id="overlay-title" class="overlay-title">LADA NIVA 4x4</h1>
+      <h1 id="overlay-title" class="overlay-title">LADA NIVA 4x4 &amp; ВАЗ-2108</h1>
       <p id="overlay-subtitle" class="overlay-subtitle">
-        Пеший режим от первого лица (FPP) и реалистичное вождение ВАЗ-21214 (TPP) с физикой Rapier3D 4×4, мягкой подвеской, раздаткой 4H/4L и процедурным звуком мотора 1.7L.
+        Выбирай машину, гуляй пешком (FPP) и садись за руль (TPP / Салон) с реалистичной физикой Rapier3D и процедурным звуком мотора.
       </p>
+
+      <!-- Quick Car Picker right on Start/Pause Screen -->
+      <div id="start-car-picker" class="start-car-picker" role="radiogroup" aria-label="Выбор стартового автомобиля"></div>
 
       <!-- Desktop Instructions -->
       <div class="overlay-grid overlay-grid-desktop">

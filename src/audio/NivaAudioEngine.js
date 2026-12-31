@@ -197,27 +197,29 @@ export class NivaAudioEngine {
     listenerDist,
     tireSlip,
     groundedRatio,
+    rpmScale = 1.0,
+    hasTransferWhine = true,
   }) {
     if (!this.ready || !this.ctx) return;
     const t = this.ctx.currentTime;
 
-    // Distance attenuation when walking around the car in FPP (keeps idling Niva audible outside!)
+    // Distance attenuation when walking around the car in FPP (keeps idling car audible outside!)
     const distAtten = listenerDist <= 3.5 ? 1.0 : Math.max(0.12, 1.0 / (1.0 + (listenerDist - 3.5) * 0.14));
     this.engineGain.gain.setTargetAtTime(0.56 * distAtten, t, 0.05);
 
     if (this.engineNode) {
       const p = this.engineNode.parameters;
-      p.get('rpm').setTargetAtTime(rpm, t, 0.03);
+      p.get('rpm').setTargetAtTime(rpm * rpmScale, t, 0.03);
       p.get('throttle').setTargetAtTime(throttle, t, 0.03);
       p.get('load').setTargetAtTime(load, t, 0.04);
       p.get('running').setTargetAtTime(running ? 1 : 0, t, 0.05);
       p.get('cranking').setTargetAtTime(cranking ? 1 : 0, t, 0.02);
-      p.get('speedKmh').setTargetAtTime(Math.abs(speedKmh), t, 0.04);
-      p.get('lowRange').setTargetAtTime(lowRange ? 1 : 0, t, 0.05);
-      p.get('diffLock').setTargetAtTime(diffLock ? 1 : 0, t, 0.05);
+      p.get('speedKmh').setTargetAtTime(hasTransferWhine ? Math.abs(speedKmh) : 0, t, 0.04);
+      p.get('lowRange').setTargetAtTime(hasTransferWhine && lowRange ? 1 : 0, t, 0.05);
+      p.get('diffLock').setTargetAtTime(hasTransferWhine && diffLock ? 1 : 0, t, 0.05);
       p.get('inCabin').setTargetAtTime(inCabin ? 1 : 0, t, 0.06);
     } else if (this.fallbackOsc) {
-      this.fallbackOsc.frequency.setTargetAtTime(Math.max(25, (rpm / 60) * 2), t, 0.04);
+      this.fallbackOsc.frequency.setTargetAtTime(Math.max(25, ((rpm * rpmScale) / 60) * 2), t, 0.04);
       this.fallbackGain.gain.setTargetAtTime(running ? 0.25 : 0, t, 0.05);
     }
 

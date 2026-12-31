@@ -561,15 +561,36 @@ async function main() {
   });
 
   function resetVehicleToCenter() {
-    const cb = vehicle.chassisBody;
-    cb.setTranslation({ x: 0, y: 0.61, z: 0 }, true);
-    cb.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
-    cb.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    cb.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    vehicle.gear = 1;
-    vehicle.snapInterpolation();
-    hud.showToast('Lada Niva возвращена в центр полигона');
+    vehicle.resetToCenter();
+    hud.showToast(`${vehicle.spec.name} возвращена в центр полигона`);
   }
+
+  let isSwitchingCar = false;
+  async function selectVehicle(specId) {
+    if (isSwitchingCar || vehicle.spec.id === specId) return;
+    isSwitchingCar = true;
+    try {
+      const targetName = specId === 'vaz2108' ? 'ВАЗ-2108 Rally' : 'Lada Niva 4x4';
+      hud.showToast(`Загрузка ${targetName}...`, 4.0);
+      await vehicle.switchVehicle(specId, new THREE.Vector3(0, 0, 0), 0, inCar);
+      hud.syncVehicleSpec(vehicle.spec);
+      if (!inCar) {
+        fpp.position.set(3.25, 0, 2.45);
+        fpp.yaw = Math.atan2(3.25, 2.45);
+        fpp.pitch = -0.05;
+      } else {
+        cameraRig.yawInitialized = false;
+      }
+      hud.showToast(`${vehicle.spec.name} · ${vehicle.spec.subtitle}`, 2.4);
+    } catch (err) {
+      console.error('Switch vehicle failed:', err);
+      hud.showToast(`Ошибка загрузки модели: ${err.message}`, 3.0);
+    } finally {
+      isSwitchingCar = false;
+    }
+  }
+  hud.onSelectVehicle = (id) => selectVehicle(id);
+  hud.syncVehicleSpec(vehicle.spec);
 
   resetBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -588,7 +609,7 @@ async function main() {
     if (!vehicle.engineRunning) {
       vehicle.startEngine();
     }
-    hud.showToast('За рулём Lada Niva 4x4 · Камера TPP');
+    hud.showToast(`За рулём ${vehicle.spec.name} · Камера TPP`);
   }
 
   function triggerExitVehicle() {
@@ -628,8 +649,9 @@ async function main() {
       hud.showToast(vehicle.headlightsOn ? 'Фары: ВКЛ' : 'Фары: ВЫКЛ');
     },
     onToggleTransferCase: () => {
-      vehicle.toggleTransferCase();
-      hud.showToast(vehicle.lowRange ? 'Раздатка: 4L (Пониженная 2.135)' : 'Раздатка: 4H (Повышенная 1.20)');
+      if (vehicle.toggleTransferCase()) {
+        hud.showToast(vehicle.lowRange ? 'Раздатка: 4L (Пониженная 2.135)' : 'Раздатка: 4H (Повышенная 1.20)');
+      }
     },
   });
 
@@ -645,6 +667,8 @@ async function main() {
       started,
       paused,
       inCar,
+      vehicleId: vehicle.spec.id,
+      vehicleName: vehicle.spec.name,
       touchUi: document.documentElement.classList.contains('is-touch-ui'),
       fullscreen: Boolean(document.fullscreenElement || document.webkitFullscreenElement),
       cameraMode: cameraRig.mode,
@@ -668,6 +692,7 @@ async function main() {
     exitCar: () => triggerExitVehicle(),
     setCameraPreset: (p) => { cameraRig.tppPreset = p; },
     resetCar: () => resetVehicleToCenter(),
+    switchCar: (id) => selectVehicle(id),
   };
 
   // Fixed-timestep 60 Hz Physics Accumulator Loop
@@ -682,13 +707,17 @@ async function main() {
     prevTime = now;
     elapsedSec += frameDt;
 
-    // Pause toggle with Escape
-    if (started && input.wasJustPressed('Escape')) {
-      paused = !paused;
-      hud.setPaused(paused, true);
-      if (paused) {
-        hud.setCursorTooltip(false);
-        canvas.classList.remove('is-clickable');
+    // Pause / Garage toggle with Escape
+    if (input.wasJustPressed('Escape')) {
+      if (hud.garageOpen) {
+        hud.setGarageOpen(false);
+      } else if (started) {
+        paused = !paused;
+        hud.setPaused(paused, true);
+        if (paused) {
+          hud.setCursorTooltip(false);
+          canvas.classList.remove('is-clickable');
+        }
       }
     }
 
@@ -714,7 +743,7 @@ async function main() {
     const clickEvt = input.consumeClick();
     let interaction = null;
 
-    if (!paused) {
+    if (!paused && !hud.garageOpen) {
       // Desktop hover highlight & click / mobile tap interaction with doors, hood, tailgate & fuel door!
       if (!input.isDragging && input.cursorInside) {
         hoveredPart = pickAtScreenPoint(input.cursorX, input.cursorY);
@@ -785,12 +814,18 @@ async function main() {
           hud.showToast(vehicle.wipersOn ? 'Дворники: ВКЛ' : 'Дворники: ВЫКЛ');
         }
         if (input.wasJustPressed('KeyT')) {
-          vehicle.toggleTransferCase();
-          hud.showToast(vehicle.lowRange ? 'Раздатка: 4L (Пониженная 2.135)' : 'Раздатка: 4H (Повышенная 1.20)');
+          if (vehicle.toggleTransferCase()) {
+            hud.showToast(vehicle.lowRange ? 'Раздатка: 4L (Пониженная 2.135)' : 'Раздатка: 4H (Повышенная 1.20)');
+          } else {
+            hud.showToast('У ВАЗ-2108 передний привод (FWD Rally)');
+          }
         }
         if (input.wasJustPressed('KeyB')) {
-          vehicle.toggleDiffLock();
-          hud.showToast(vehicle.diffLock ? 'Межосевой дифференциал: ЗАБЛОКИРОВАН' : 'Межосевой дифференциал: СВОБОДЕН');
+          if (vehicle.toggleDiffLock()) {
+            hud.showToast(vehicle.diffLock ? 'Межосевой дифференциал: ЗАБЛОКИРОВАН' : 'Межосевой дифференциал: СВОБОДЕН');
+          } else {
+            hud.showToast('У ВАЗ-2108 нет межосевой блокировки');
+          }
         }
         if (input.wasJustPressed('KeyM')) {
           vehicle.toggleManualMode();
@@ -818,8 +853,9 @@ async function main() {
       ((input.isDown('KeyA') || input.isDown('ArrowLeft')) ? 1 : 0) -
       ((input.isDown('KeyD') || input.isDown('ArrowRight')) ? 1 : 0);
 
+    const activeDriving = !paused && !hud.garageOpen && inCar;
     const drivingControls = {
-      active: !paused && inCar,
+      active: activeDriving,
       gas: Math.max(kbGas, input.touchGas),
       brake: Math.max(kbBrake, input.touchBrake),
       steer: THREE.MathUtils.clamp(kbSteer + input.touchSteer, -1, 1),
@@ -850,7 +886,7 @@ async function main() {
     }
     cameraRig.update(frameDt, elapsedSec, fpp, vehicle);
 
-    // Update continuous Web Audio synthesizer (with real camera-to-car 3D distance attenuation!)
+    // Continuous Web Audio synthesizer (with real vehicle profile + 3D distance attenuation)
     const listenerDist = camera.position.distanceTo(vehicle.getPosition());
     audio.updateVehicleAudio({
       rpm: vehicle.rpm,
@@ -865,6 +901,8 @@ async function main() {
       listenerDist,
       tireSlip: vehicle.tireSlip,
       groundedRatio: vehicle.groundedRatio,
+      rpmScale: vehicle.spec.audioRpmScale ?? 1.0,
+      hasTransferWhine: vehicle.spec.audioHasTransferWhine ?? true,
     });
 
     hud.update(frameDt, {

@@ -43,18 +43,19 @@ export class FppController {
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sensitivity, -1.42, 1.42);
   }
 
-  /** Place player cleanly beside the driver door when exiting the Lada Niva */
+  /** Place player cleanly beside the driver door when exiting the active vehicle */
   placeBesideVehicle(vehicle, preferLeft = true) {
     const carPos = vehicle.getPosition();
     const carQuat = vehicle.getQuaternion();
-    const sideOffset = new THREE.Vector3(preferLeft ? 1.55 : -1.55, 0, 0.05).applyQuaternion(carQuat);
+    const sideDist = vehicle.spec?.doorSideOffset ?? 1.55;
+    const sideOffset = new THREE.Vector3(preferLeft ? sideDist : -sideDist, 0, 0.05).applyQuaternion(carQuat);
     const target = carPos.clone().add(sideOffset);
     target.y = 0;
 
-    // If preferred side is blocked by the 50m x 50m perimeter wall, try opposite side!
+    // If preferred side is blocked by perimeter wall, try opposite side!
     const limit = ARENA_HALF - this.radius - 0.15;
     if (Math.abs(target.x) > limit || Math.abs(target.z) > limit) {
-      const altOffset = new THREE.Vector3(preferLeft ? -1.55 : 1.55, 0, 0.05).applyQuaternion(carQuat);
+      const altOffset = new THREE.Vector3(preferLeft ? -sideDist : sideDist, 0, 0.05).applyQuaternion(carQuat);
       target.copy(carPos).add(altOffset);
       target.x = THREE.MathUtils.clamp(target.x, -limit, limit);
       target.z = THREE.MathUtils.clamp(target.z, -limit, limit);
@@ -165,13 +166,13 @@ export class FppController {
     const lim = ARENA_HALF - this.radius - 0.04;
     if (x < -lim || x > lim || z < -lim || z > lim) return true;
 
-    // 2. Oriented bounding box of the Lada Niva (1.76m wide x 3.78m long)
+    // 2. Oriented bounding box of the active vehicle
     if (!vehicle) return false;
     const carPos = vehicle.getPosition();
     const invQ = vehicle.getQuaternion().clone().invert();
     this._local.set(x - carPos.x, 0, z - carPos.z).applyQuaternion(invQ);
-    const halfW = 0.89 + this.radius;
-    const halfL = 1.90 + this.radius;
+    const halfW = (vehicle.spec?.bodyHalfW ?? 0.89) + this.radius;
+    const halfL = (vehicle.spec?.bodyHalfL ?? 1.90) + this.radius;
     return Math.abs(this._local.x) < halfW && Math.abs(this._local.z) < halfL;
   }
 
@@ -181,8 +182,8 @@ export class FppController {
     const q = vehicle.getQuaternion();
     const invQ = q.clone().invert();
     const loc = new THREE.Vector3(this.position.x - carPos.x, 0, this.position.z - carPos.z).applyQuaternion(invQ);
-    const halfW = 0.90 + this.radius;
-    const halfL = 1.91 + this.radius;
+    const halfW = (vehicle.spec?.bodyHalfW ?? 0.90) + this.radius + 0.01;
+    const halfL = (vehicle.spec?.bodyHalfL ?? 1.91) + this.radius + 0.01;
     if (Math.abs(loc.x) < halfW && Math.abs(loc.z) < halfL) {
       const dx = halfW - Math.abs(loc.x);
       const dz = halfL - Math.abs(loc.z);
@@ -217,7 +218,7 @@ export class FppController {
     if (nearLeftDoor || nearRightDoor) {
       return {
         type: 'ENTER',
-        label: 'Сесть за руль Lada Niva 4x4',
+        label: `Сесть за руль ${vehicle.spec?.name || 'машины'}`,
         key: 'F',
         secondary: null,
       };
@@ -225,7 +226,7 @@ export class FppController {
     if (nearHood) {
       return {
         type: 'HOOD',
-        label: vehicle.hoodOpen ? 'Закрыть капот' : 'Открыть капот (двигатель 1.7L)',
+        label: vehicle.hoodOpen ? 'Закрыть капот' : `Открыть капот (${vehicle.spec?.engineLabel || ''})`,
         key: 'G',
         secondary: withinGeneral ? { key: 'F', label: 'Сесть в машину' } : null,
       };
@@ -241,7 +242,7 @@ export class FppController {
     if (withinGeneral) {
       return {
         type: 'ENTER',
-        label: 'Сесть в Lada Niva 4x4',
+        label: `Сесть в ${vehicle.spec?.name || 'машину'}`,
         key: 'F',
         secondary: null,
       };
